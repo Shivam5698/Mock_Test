@@ -76,10 +76,13 @@ async function executeJava(code, input) {
   if (lineBreak === -1) {
     throw new Error('Java runner returned an invalid result.')
   }
+  const stderrBlob = await self.cjFileBlob('/files/stderr.txt')
+  const stderr = await stderrBlob.text()
 
   return {
     status: resultText.slice(0, lineBreak).trim(),
     output: resultText.slice(lineBreak + 1),
+    stderr,
   }
 }
 

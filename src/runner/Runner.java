@@ -27,11 +27,14 @@ public class Runner {
 
         Path sourceDir = Path.of(args[0]);
         Path workDir = Path.of(args[1]);
-        BoundedOutputStream captured = new BoundedOutputStream(OUTPUT_LIMIT);
+        OutputBudget outputBudget = new OutputBudget(OUTPUT_LIMIT);
+        BoundedOutputStream capturedOut = new BoundedOutputStream(outputBudget);
+        BoundedOutputStream capturedErr = new BoundedOutputStream(outputBudget);
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
         var originalIn = System.in;
-        PrintStream output = new PrintStream(captured, true, StandardCharsets.UTF_8);
+        PrintStream output = new PrintStream(capturedOut, true, StandardCharsets.UTF_8);
+        PrintStream errorOutput = new PrintStream(capturedErr, true, StandardCharsets.UTF_8);
         String status = "RE";
 
         try {
@@ -39,7 +42,7 @@ public class Runner {
             Files.writeString(workDir.resolve("result.txt"), "PENDING\n", StandardCharsets.UTF_8);
             Files.createDirectories(workDir.resolve("out"));
             System.setOut(output);
-            System.setErr(output);
+            System.setErr(errorOutput);
             System.setIn(new FileInputStream(sourceDir.resolve("in.txt").toFile()));
 
             int compileResult = Main.compile(new String[] {
@@ -61,7 +64,14 @@ public class Runner {
             System.setOut(originalOut);
             System.setErr(originalErr);
             output.close();
-            writeResult(workDir.resolve("result.txt"), status, captured.toString(StandardCharsets.UTF_8));
+            errorOutput.close();
+            writeResult(
+                workDir.resolve("result.txt"),
+                workDir.resolve("stderr.txt"),
+                status,
+                capturedOut.toString(StandardCharsets.UTF_8),
+                capturedErr.toString(StandardCharsets.UTF_8)
+            );
         }
     }
 
@@ -132,13 +142,20 @@ public class Runner {
         }
     }
 
-    private static void writeResult(Path resultPath, String status, String output) {
+    private static void writeResult(
+        Path resultPath,
+        Path stderrPath,
+        String status,
+        String output,
+        String stderr
+    ) {
         try {
             Files.writeString(
                 resultPath,
                 status + "\n" + output,
                 StandardCharsets.UTF_8
             );
+            Files.writeString(stderrPath, stderr, StandardCharsets.UTF_8);
         } catch (IOException error) {
             error.printStackTrace(System.err);
         }
@@ -146,29 +163,43 @@ public class Runner {
 
     private static final class BoundedOutputStream extends OutputStream {
         private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        private final int limit;
+        private final OutputBudget budget;
 
-        private BoundedOutputStream(int limit) {
-            this.limit = limit;
+        private BoundedOutputStream(OutputBudget budget) {
+            this.budget = budget;
         }
 
         @Override
         public synchronized void write(int value) {
-            if (buffer.size() < limit) {
+            if (budget.take(1) > 0) {
                 buffer.write(value);
             }
         }
 
         @Override
         public synchronized void write(byte[] bytes, int offset, int length) {
-            int remaining = limit - buffer.size();
-            if (remaining > 0) {
-                buffer.write(bytes, offset, Math.min(length, remaining));
+            int accepted = budget.take(length);
+            if (accepted > 0) {
+                buffer.write(bytes, offset, accepted);
             }
         }
 
         private synchronized String toString(java.nio.charset.Charset charset) {
             return buffer.toString(charset);
+        }
+    }
+
+    private static final class OutputBudget {
+        private int remaining;
+
+        private OutputBudget(int limit) {
+            remaining = limit;
+        }
+
+        private synchronized int take(int requested) {
+            int accepted = Math.min(requested, remaining);
+            remaining -= accepted;
+            return accepted;
         }
     }
 

@@ -19,6 +19,7 @@ describe('Java runner entry point', () => {
     await expect(runJava(' \n\t', '')).resolves.toEqual({
       status: 'CE',
       output: 'Main.java is empty.',
+      stderr: '',
     })
     expect(workerCreated).toBe(false)
   })
@@ -31,7 +32,7 @@ describe('Java runner entry point', () => {
         queueMicrotask(() => instance.emit({
           type: 'result',
           id: message.id,
-          result: { status: 'RE', output: 'ArithmeticException' },
+          result: { status: 'RE', output: 'ArithmeticException', stderr: '' },
         }))
       }
     })
@@ -41,6 +42,7 @@ describe('Java runner entry point', () => {
     await expect(runJava('public class Main {}', '')).resolves.toEqual({
       status: 'RE',
       output: 'ArithmeticException',
+      stderr: '',
     })
     expect(worker.instance.postMessage.mock.calls[0][0].runnerSource).toContain('class Runner')
   })
@@ -60,10 +62,11 @@ describe('Java runner entry point', () => {
     expect(worker.instance.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'run' }),
     )
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(30_000)
     await expect(result).resolves.toEqual({
       status: 'TLE',
       output: 'Execution timed out. Reload this page before running Java again.',
+      stderr: '',
     })
     expect(worker.instance.terminate).toHaveBeenCalledOnce()
     await expect(runJava('public class Main {}', '')).rejects.toThrow(

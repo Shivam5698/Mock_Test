@@ -1,6 +1,6 @@
 import runnerSource from './Runner.java?raw'
 
-const EXECUTION_TIMEOUT_MS = 10_000
+const EXECUTION_TIMEOUT_MS = 30_000
 const RELOAD_REQUIRED_MESSAGE = 'Execution timed out. Reload this page before running Java again.'
 let worker
 let readyPromise
@@ -56,6 +56,7 @@ function handleWorkerMessage(event) {
       request.resolve({
         ...message.result,
         output: message.result.output || RELOAD_REQUIRED_MESSAGE,
+        stderr: message.result.stderr || '',
       })
       return
     }
@@ -111,7 +112,7 @@ function requestExecution(code, input) {
       pendingRequests.delete(id)
       runtimeRequiresReload = true
       disposeWorker(new Error(RELOAD_REQUIRED_MESSAGE))
-      resolve({ status: 'TLE', output: RELOAD_REQUIRED_MESSAGE })
+      resolve({ status: 'TLE', output: RELOAD_REQUIRED_MESSAGE, stderr: '' })
     }, EXECUTION_TIMEOUT_MS)
 
     pendingRequests.set(id, { resolve, reject, timeoutId })
@@ -127,7 +128,7 @@ function requestExecution(code, input) {
 
 export function runJava(code, input) {
   if (code.trim() === '') {
-    return Promise.resolve({ status: 'CE', output: 'Main.java is empty.' })
+    return Promise.resolve({ status: 'CE', output: 'Main.java is empty.', stderr: '' })
   }
 
   const execution = executionQueue.then(async () => {

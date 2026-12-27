@@ -290,7 +290,9 @@ export default function ExamPage({ attemptId, test, onHome, onResult }) {
         progress.inputByQuestion[currentQuestion.id],
       )
       setStatus(result.status)
-      setConsoleOutput(result.output || (result.status === 'OK' ? '(No output)' : ''))
+      setConsoleOutput(
+        formatExecutionOutput(result) || (result.status === 'OK' ? '(No output)' : ''),
+      )
       setRequiresReload(result.status === 'TLE')
       if (!['OK', 'CE', 'RE', 'TLE'].includes(result.status)) {
         setStatus('LOAD ERROR')
@@ -586,7 +588,7 @@ async function evaluateSavedAttempt(test, savedAttempt, completedAt) {
       caseResults.push({
         index: caseIndex,
         status: passed ? 'PASS' : runResult.status === 'OK' ? 'FAIL' : runResult.status,
-        details: passed || runResult.status === 'OK' ? '' : runResult.output,
+        details: passed || runResult.status === 'OK' ? '' : formatExecutionOutput(runResult),
       })
     }
 
@@ -658,6 +660,13 @@ function statusClass(status) {
 
 function paletteLabel(state) {
   return state === 'not-visited' ? 'not visited' : state
+}
+
+function formatExecutionOutput(result) {
+  const parts = []
+  if (result.output) parts.push(result.output)
+  if (result.stderr) parts.push(`[stderr]\n${result.stderr}`)
+  return parts.join(result.output ? '\n' : '')
 }
 
 function errorMessage(error) {
