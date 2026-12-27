@@ -1,122 +1,148 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useState } from 'react'
+import { db } from './db.js'
+import {
+  ATTEMPT_IN_PROGRESS,
+} from './lib/attempts.js'
+import { createEmptyTest } from './lib/testFormat.js'
+import ExamPage from './pages/ExamPage.jsx'
+import HomePage from './pages/HomePage.jsx'
+import InstructionsPage from './pages/InstructionsPage.jsx'
+import ResultPage from './pages/ResultPage.jsx'
+import TestBuilderPage from './pages/TestBuilderPage.jsx'
+import SiteFooter from './components/SiteFooter.jsx'
+import SiteHeader from './components/SiteHeader.jsx'
 import './App.css'
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [page, setPage] = useState({ name: 'loading' })
+  const [restoreGeneration, setRestoreGeneration] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    async function restoreActiveAttempt() {
+      try {
+        const activeAttempts = await db.attempts
+          .where('status')
+          .equals(ATTEMPT_IN_PROGRESS)
+          .toArray()
+        activeAttempts.sort((left, right) => right.startedAt - left.startedAt)
+
+        if (activeAttempts.length === 0) {
+          if (active) setPage({ name: 'home' })
+          return
+        }
+
+        const attempt = activeAttempts[0]
+        const test = await db.tests.get(attempt.testId)
+        if (!test) {
+          throw new Error(`Test "${attempt.testTitle}" for attempt ${attempt.id} is missing.`)
+        }
+        if (active) {
+          setPage({ name: 'exam', attemptId: attempt.id, test })
+        }
+      } catch (error) {
+        if (active) {
+          setPage({
+            name: 'error',
+            message: `Could not resume a saved attempt: ${errorMessage(error)}`,
+          })
+        }
+      }
+    }
+
+    restoreActiveAttempt()
+    return () => {
+      active = false
+    }
+  }, [restoreGeneration])
+
+  if (page.name === 'loading') {
+    return (
+      <main className="app-shell launch-state">
+        <p>Loading saved attempts...</p>
+        <SiteFooter />
+      </main>
+    )
+  }
+
+  if (page.name === 'error') {
+    return (
+      <main className="app-shell">
+        <SiteHeader />
+        <div className="launch-error">
+          <div className="notice notice-error" role="alert">{page.message}</div>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => {
+              setPage({ name: 'loading' })
+              setRestoreGeneration((generation) => generation + 1)
+            }}
+          >
+            Retry
+          </button>
+        </div>
+        <SiteFooter />
+      </main>
+    )
+  }
+
+  if (page.name === 'builder') {
+    return (
+      <TestBuilderPage
+        key={page.test.id}
+        initialTest={page.test}
+        onBack={() => setPage({ name: 'home' })}
+        onSaved={() => setPage({ name: 'home' })}
+      />
+    )
+  }
+
+  if (page.name === 'instructions') {
+    return (
+      <InstructionsPage
+        test={page.test}
+        onHome={() => setPage({ name: 'home' })}
+        onStart={(attemptId) => setPage({ name: 'exam', attemptId, test: page.test })}
+      />
+    )
+  }
+
+  if (page.name === 'exam') {
+    return (
+      <ExamPage
+        key={page.attemptId}
+        attemptId={page.attemptId}
+        test={page.test}
+        onHome={() => setPage({ name: 'home' })}
+        onResult={() => setPage({ name: 'result', attemptId: page.attemptId, test: page.test })}
+      />
+    )
+  }
+
+  if (page.name === 'result') {
+    return (
+      <ResultPage
+        attemptId={page.attemptId}
+        test={page.test}
+        onHome={() => setPage({ name: 'home' })}
+      />
+    )
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <HomePage
+      onCreate={() => setPage({ name: 'builder', test: createEmptyTest() })}
+      onEdit={(test) => setPage({ name: 'builder', test })}
+      onStart={(test) => setPage({ name: 'instructions', test })}
+      onResume={(test, attemptId) => setPage({ name: 'exam', test, attemptId })}
+      onViewResult={(test, attemptId) => setPage({ name: 'result', test, attemptId })}
+    />
   )
+}
+
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
 }
 
 export default App
